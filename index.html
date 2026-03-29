@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LAST OVER | The Ultimate CSS Cricket Sim</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&family=Roboto+Mono:wght@400;700&family=Teko:wght@600&display=swap');
+
+        :root {
+            --stadium-dark: #0f172a;
+            --pitch-green: #166534;
+            --pitch-crease: #f8fafc;
+            --ball-red: #dc2626;
+            --neon-green: #4ade80;
+            --ui-bg: rgba(15, 23, 42, 0.85);
+            --text-gold: #fbbf24;
+            --shadow-hard: 0 10px 0 rgba(0,0,0,0.3);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+        body {
+            background-color: var(--stadium-dark);
+            background-image: 
+                radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 80%),
+                repeating-linear-gradient(90deg, transparent 0, transparent 50px, rgba(255,255,255,0.03) 50px, rgba(255,255,255,0.03) 51px);
+            font-family: 'Roboto Mono', monospace;
+            color: white;
+            min-height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 1000px;
+        }
+
+        /* --- CROWD EFFECT --- */
+        .crowd {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 40%;
+            background: url('data:image/svg+xml;utf8,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noise"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noise)" opacity="0.1"/%3E%3C/svg%3E');
+            opacity: 0.3;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* --- MAIN GAME CONTAINER --- */
+        .game-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 90vh;
+            background: var(--ui-bg);
+            border: 2px solid #334155;
+            border-radius: 12px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            z-index: 10;
+        }
+
+        /* --- SCOREBOARD --- */
+        .scoreboard {
+            background: linear-gradient(90deg, #1e293b, #0f172a);
+            padding: 15px;
+            border-bottom: 4px solid var(--text-gold);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: 'Teko', sans-serif;
+            letter-spacing: 1px;
+        }
+
+        .score-main {
+            font-size: 2.5rem;
+            color: var(--text-gold);
+            line-height: 1;
+        }
+
+        .score-sub {
+            font-size: 1rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        .target {
+            text-align: right;
+        }
+
+        .target span {
+            display: block;
+            font-size: 1.2rem;
+            color: white;
+        }
+
+        .target b {
+            font-size: 1.8rem;
+            color: var(--neon-green);
+        }
+
+        /* --- THE PITCH (3D VIEW) --- */
+        .pitch-view {
+            flex-grow: 1;
+            position: relative;
+            background: var(--pitch-green);
+            margin: 10px;
+            border-radius: 4px;
+            overflow: hidden;
+            transform-style: preserve-3d;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.5);
+            border: 1px solid #14532d;
+        }
+
+        /* Grass Texture */
+        .pitch-view::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: repeating-linear-gradient(0deg, transparent, transparent 19px, rgba(0,0,0,0.1) 20px);
+            z-index: 1;
+        }
+
+        /* The 22 Yards */
+        .pitch-strip {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) rotateX(60deg);
+            width: 120px;
+            height: 400px;
+            background: #d6d3cd;
+            border-left: 2px solid white;
+            border-right: 2px solid white;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+            z-index: 2;
+        }
+
+        .crease {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: white;
+        }
+        .crease.top { top: 20px; }
+        .crease.bottom { bottom: 20px; }
+
+        /* The Ball Animation */
+        .ball {
+            position: absolute;
+            top: 10%; left: 50%;
+            width: 15px; height: 15px;
+            background: var(--ball-red);
+            border-radius: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            z-index: 5;
+            box-shadow: 0 0 10px var(--ball-red);
+            transition: all 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        .ball.delivery {
+            top: 85%;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .ball.hit-six {
+            top: -50%;
+            transform: translate(-50%, -50%) scale(0.2);
+            opacity: 0;
+        }
+        
+        .ball.hit-four {
+            top: 90%; left: 10%;
+            transform: translate(-50%, -50%) scale(0.5) rotate(-45deg);
+            opacity: 0;
+        }
+
+        .ball.out {
+            top: 50%;
+            background: white;
+            transform: translate(-50%, -50%) scale(0);
+            opacity: 0;
+        }
+
+        /* --- COMMENTARY BOX --- */
+        .commentary-box {
+            height: 60px;
+            background: #000;
+            color: var(--neon-green);
+            font-family: 'Oswald', sans-serif;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 0 10px;
+            border-top: 2px solid #333;
+            border-bottom: 2px solid #333;
+            text-transform: uppercase;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .comm-text {
+            position: absolute;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease;
+            width: 100%;
+        }
+
+        .comm-text.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* --- CONTROLS AREA --- */
+        .controls-area {
+            padding: 20px;
+            background: #1e293b;
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .shot-label {
+            display: block;
+            background: #334155;
+            color: #cbd5e1;
+            padding: 12px 15px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: 'Oswald', sans-serif;
+            font-size: 1.1rem;
+            text-transform: uppercase;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .shot-label:hover {
+            background: #475569;
+            color: white;
+            transform: translateX(5px);
+        }
+
+        .shot-label:active {
+            transform: scale(0.98);
+        }
+
+        /* Selected State Styling */
+        input:checked + .shot-label {
+            background: var(--text-gold);
+            color: #000;
+            border-color: #fff;
+            font-weight: bold;
+        }
+
+        input:checked + .shot-label::after {
+            content: 'SELECTED';
+            position: absolute;
+            right: 10px;
+            font-size: 0.7rem;
+            opacity: 0.7;
+        }
+
+        /* --- OUTCOME OVERLAYS --- */
+        .outcome-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        .outcome-text {
+            font-family: 'Teko', sans-serif;
+            font-size: 6rem;
+            line-height: 1;
+            transform: scale(0.5);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            text-shadow: 0 0 30px currentColor;
+        }
+
+        .outcome-sub {
+            font-size: 1.5rem;
+            margin-top: 10px;
+            color: #fff;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s 0.2s;
+        }
+
+        .outcome-overlay.show {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .outcome-overlay.show .outcome-text {
+            transform: scale(1);
+        }
+
+        .outcome-overlay.show .outcome-sub {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Colors for outcomes */
+        .res-six { color: var(--text-gold); }
+        .res-four { color: var(--neon-green); }
+        .res-out { color: var(--text-out); }
+        .res-dot { color: #94a3b8; }
+        .res-win { color: var(--neon-green); font-size: 4rem; }
+        .res-lose { color: var(--text-out); font-size: 4rem; }
+
+        /* --- LOGIC ENGINE (CSS STATE MACHINE) --- */
+        /* 
+           We chain the inputs. 
+           Input 1 checked -> Shows Outcome 1 -> Reveals Input 2
+           Input 2 checked -> Shows Outcome 2 -> Reveals Input 3
+           ...
+        */
+
+        /* Hide all inputs */
+        input { display: none; }
+
+        /* Hide all outcomes initially */
+        .outcome-overlay { display: none; }
+        .next-ball-controls { display: none; }
+        .final-screen { display: none; }
+
+        /* --- BALL 1 LOGIC --- */
+        #b1-six:checked ~ .game-container .pitch-view .ball { animation: flySix 1s forwards; }
+        #b1-six:checked ~ .game-container .outcome-six { display: flex; }
+        #b1-six:checked ~ .game-container .controls-area { pointer-events: none; opacity: 0.5; }
+        
+        #b1-four:checked ~ .game-container .pitch-view .ball { animation: flyFour 1s forwards; }
+        #b1-four:checked ~ .game-container .outcome-four { display: flex; }
+        #b1-four:checked ~ .game-container .controls-area { pointer-events: none; opacity: 0.5; }
+
+        #b1-out:checked ~ .game-container .pitch-view .ball { animation: flyOut 1s forwards; }
+        #b1-out:checked ~ .game-container .outcome-out { display: flex; }
+        #b1-out:checked ~ .game-container .controls-area { pointer-events: none; opacity: 0.5; }
+
+        #b1-dot:checked ~ .game-container .pitch-view .ball { animation: flyDot 1s forwards; }
+        #b1-dot:checked ~ .game-container .outcome-dot { display: flex; }
+        #b1-dot:checked ~ .game-container .controls-area { pointer-events: none; opacity: 0.5; }
+
+        /* Show Ball 2 Controls when Ball 1 Outcome is active (Simulated by checking a hidden 'next' radio in a real app, 
+           but here we will use a 'Continue' button logic purely with CSS labels) */
+        
+        /* Actually, to make it seamless: When an outcome is shown, we show a "Next Ball" button */
+        .continue-btn {
+            margin-top: 30px;
+            padding: 10px 30px;
+            background: white;
+            color: black;
+            font-weight: bold;
+            font-family: 'Oswald';
+            cursor: pointer;
+            border: none;
+            text-transform: uppercase;
+            animation: pulse 1s infinite;
+        }
+
+        /* Logic to reveal Ball 2 */
+        #b1-six:checked ~ .game-container .outcome-six .continue-btn,
+        #b1-four:checked ~ .game-container .outcome-four .continue-btn,
+        #b1-out:checked ~ .game-container .outcome-out .continue-btn,
+        #b1-dot:checked ~ .game-container .outcome-dot .continue-btn {
+            display: block;
+        }
+
+        /* When 'Continue B1' is checked, hide Outcome 1, Show Controls B2 */
+        #cont-b1:checked ~ .game-container .outcome-six,
+        #cont-b1:checked ~ .game-container .outcome-four,
+        #cont-b1:checked ~ .game-container .outcome-out,
+        #cont-b1:checked ~ .game-container .outcome-dot {
+            display: none;
+        }
+        #cont-b1:checked ~ .game-container .controls-b1 { display: none; }
+        #cont-b1:checked ~ .game-container .controls-b2 { display: block; }
+        #cont-b1:checked ~ .game-container .controls-area { pointer-events: all; opacity: 1; }
+        #cont-b1:checked ~ .game-container .pitch-view .ball { animation: resetBall 0.5s forwards; }
+
+        /* Repeat Logic for Balls 2-5 (Abbreviated for brevity, pattern is identical) */
+        /* Ball 2 */
+        #b2-six:checked ~ .game-container .outcome-six { display: flex; }
+        #b2-four:checked ~ .game-container .outcome-four { display: flex; }
+        #b2-out:checked ~ .game-container .outcome-out { display: flex; }
+        #b2-dot:checked ~ .game-container .outcome-dot { display: flex; }
+        #b2-six:checked ~ .game-container .controls-b2,
+        #b2-four:checked ~ .game-container .controls-b2,
+        #b2-out:checked ~ .game-container .controls-b2,
+        #b2-dot:checked ~ .game-container .controls-b2 { pointer-events: none; opacity: 0.5; }
+
+        #cont-b2:checked ~ .game-container .outcome-six,
+        #cont-b2:checked ~ .game-container .outcome-four,
+        #cont-b2:checked ~ .game-container .outcome-out,
+        #cont-b2:checked ~ .game-container .outcome-dot { display: none; }
+        #cont-b2:checked ~ .game-container .controls-b2 { display: none; }
+        #cont-b2:checked ~ .game-container .controls-b3 { display: block; }
+        #cont-b2:checked ~ .game-container .controls-area { pointer-events: all; opacity: 1; }
+        #cont-b2:checked ~ .game-container .pitch-view .ball { animation: resetBall 0.5s forwards; }
+
+        /* Ball 3 */
+        #b3-six:checked ~ .game-container .outcome-six { display: flex; }
+        #b3-four:checked ~ .game-container .outcome-four { display: flex; }
+        #b3-out:checked ~ .game-container .outcome-out { display: flex; }
+        #b3-dot:checked ~ .game-container .outcome-dot { display: flex; }
+        #b3-six:checked ~ .game-container .controls-b3,
+        #b3-four:checked ~ .game-container .controls-b3,
+        #b3-out:checked ~ .game-container .controls-b3,
+        #b3-dot:checked ~ .game-container .controls-b3 { pointer-events: none; opacity: 0.5; }
+
+        #cont-b3:checked ~ .game-container .outcome-six,
+        #cont-b3:checked ~ .game-container .outcome-four,
+        #cont-b3:checked ~ .game-container .outcome-out,
+        #cont-b3:checked ~ .game-container .outcome-dot { display: none; }
+        #cont-b3:checked ~ .game-container .controls-b3 { display: none; }
+        #cont-b3:checked ~ .game-container .controls-b4 { display: block; }
+        #cont-b3:checked ~ .game-container .controls-area { pointer-events: all; opacity: 1; }
+        #cont-b3:checked ~ .game-container .pitch-view .ball { animation: resetBall 0.5s forwards; }
+
+        /* Ball 4 */
+        #b4-six:checked ~ .game-container .outcome-six { display: flex; }
+        #b4-four:checked ~ .game-container .outcome-four { display: flex; }
+        #b4-out:checked ~ .game-container .outcome-out { display: flex; }
+        #b4-dot:checked ~ .game-container .outcome-dot { display: flex; }
+        #b4-six:checked ~ .game-container .controls-b4,
+        #b4-four:checked ~ .game-container .controls-b4,
+        #b4-out:checked ~ .game-container .controls-b4,
+        #b4-dot:checked ~ .game-container .controls-b4 { pointer-events: none; opacity: 0.5; }
+
+        #cont-b4:checked ~ .game-container .outcome-six,
+        #cont-b4:checked ~ .game-container .outcome-four,
+        #cont-b4:checked ~ .game-container .outcome-out,
+        #cont-b4:checked ~ .game-container .outcome-dot { display: none; }
+        #cont-b4:checked ~ .game-container .controls-b4 { display: none; }
+        #cont-b4:checked ~ .game-container .controls-b5 { display: block; }
+        #cont-b4:checked ~ .game-container .controls-area { pointer-events: all; opacity: 1; }
+        #cont-b4:checked ~ .game-container .pitch-view .ball { animation: resetBall 0.5s forwards; }
+
+        /* Ball 5 */
+        #b5-six:checked ~ .game-container .outcome-six { display: flex; }
+        #b5-four:checked ~ .game-container .outcome-four { display: flex; }
+        #b5-out:checked ~ .game-container .outcome-out { display: flex; }
+        #b5-dot:checked ~ .game-container .outcome-dot { display: flex; }
+        #b5-six:checked ~ .game-container .controls-b5,
+        #b5-four:checked ~ .game-container .controls-b5,
+        #b5-out:checked ~ .game-container .controls-b5,
+        #b5-dot:checked ~ .game-container .controls-b5 { pointer-events: none; opacity: 0.5; }
+
+        #cont-b5:checked ~ .game-container .outcome-six,
+        #cont-b5:checked ~ .game-container .outcome-four,
+        #cont-b5:checked ~ .game-container .outcome-out,
+        #cont-b5:checked ~ .game-container .outcome-dot { display: none; }
+        #cont-b5:checked ~ .game-container .controls-b5 { display: none; }
+        #cont-b5:checked ~ .game-container .controls-b6 { display: block; }
+        #cont-b5:checked ~ .game-container .controls-area { pointer-events: all; opacity: 1; }
+        #cont-b5:checked ~ .game-container .pitch-view .ball { animation: resetBall 0.5s forwards; }
+
+        /* Ball 6 (Final) */
+        #b6-six:checked ~ .game-container .outcome-six { display: flex; }
+        #b6-four:checked ~ .game-container .outcome-four { display: flex; }
+        #b6-out:checked ~ .game-container .outcome-out { display: flex; }
+        #b6-dot:checked ~ .game-container .outcome-dot { display: flex; }
+        
+        /* Final Screen Logic */
+        #cont-b6:checked ~ .game-container .outcome-six,
+        #cont-b6:checked ~ .game-container .outcome-four,
+        #cont-b6:checked ~ .game-container .outcome-out,
+        #cont-b6:checked ~ .game-container .outcome-dot { display: none; }
+        #cont-b6:checked ~ .game-container .controls-b6 { display: none; }
+        #cont-b6:checked ~ .game-container .final-screen { display: flex; }
+
+        /* Animations */
+        @keyframes flySix {
+            0% { top: 10%; transform: translate(-50%, -50%) scale(0); }
+            40% { top: 85%; transform: translate(-50%, -50%) scale(1); }
+            100% { top: -50%; transform: translate(-50%, -50%) scale(0.2); opacity: 0; }
+        }
+        @keyframes flyFour {
+            0% { top: 10%; transform: translate(-50%, -50%) scale(0); }
+            40% { top: 85%; transform: translate(-50%, -50%) scale(1); }
+            100% { top: 90%; left: 10%; transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+        }
+        @keyframes flyOut {
+            0% { top: 10%; transform: translate(-50%, -50%) scale(0); background: var(--ball-red); }
+            40% { top: 85%; transform: translate(-50%, -50%) scale(1); }
+            100% { top: 50%; transform: translate(-50%, -50%) scale(0); background: white; opacity: 0; }
+        }
+        @keyframes flyDot {
+            0% { top: 10%; transform: translate(-50%, -50%) scale(0); }
+            40% { top: 85%; transform: translate(-50%, -50%) scale(1); }
+            100% { top: 85%; transform: translate(-50%, -50%) scale(0.5); opacity: 0.5; }
+        }
+        @keyframes resetBall {
+            0% { top: 85%; opacity: 1; }
+            100% { top: 10%; opacity: 1; }
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 400px) {
+            h1 { font-size: 2.5rem; }
+            .score-main { font-size: 2rem; }
+            .outcome-text { font-size: 4rem; }
+            .pitch-strip { width: 80px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="crowd"></div>
+
+    <!-- LOGIC ENGINE: Hidden Radio Chain -->
+    <!-- Ball 1 -->
+    <input type="radio" name="b1" id="b1-six">
+    <input type="radio" name="b1" id="b1-four">
+    <input type="radio" name="b1" id="b1-out">
+    <input type="radio" name="b1" id="b1-dot">
+    <input type="radio" name="next" id="cont-b1">
+
+    <!-- Ball 2 -->
+    <input type="radio" name="b2" id="b2-six">
+    <input type="radio" name="b2" id="b2-four">
+    <input type="radio" name="b2" id="b2-out">
+    <input type="radio" name="b2" id="b2-dot">
+    <input type="radio" name="next" id="cont-b2">
+
+    <!-- Ball 3 -->
+    <input type="radio" name="b3" id="b3-six">
+    <input type="radio" name="b3" id="b3-four">
+    <input type="radio" name="b3" id="b3-out">
+    <input type="radio" name="b3" id="b3-dot">
+    <input type="radio" name="next" id="cont-b3">
+
+    <!-- Ball 4 -->
+    <input type="radio" name="b4" id="b4-six">
+    <input type="radio" name="b4" id="b4-four">
+    <input type="radio" name="b4" id="b4-out">
+    <input type="radio" name="b4" id="b4-dot">
+    <input type="radio" name="next" id="cont-b4">
+
+    <!-- Ball 5 -->
+    <input type="radio" name="b5" id="b5-six">
+    <input type="radio" name="b5" id="b5-four">
+    <input type="radio" name="b5" id="b5-out">
+    <input type="radio" name="b5" id="b5-dot">
+    <input type="radio" name="next" id="cont-b5">
+
+    <!-- Ball 6 -->
+    <input type="radio" name="b6" id="b6-six">
+    <input type="radio" name="b6" id="b6-four">
+    <input type="radio" name="b6" id="b6-out">
+    <input type="radio" name="b6" id="b6-dot">
+    <input type="radio" name="next" id="cont-b6">
+    
+    <!-- Restart -->
+    <input type="radio" name="restart" id="restart-game">
+
+    <div class="game-container">
+        
+        <!-- Header -->
+        <header>
+            <h1>LAST OVER</h1>
+            <div class="scoreboard">
+                <div>
+                    <div class="score-main">148/6</div>
+                    <div class="score-sub">India Needs 13</div>
+                </div>
+                <div class="target">
+                    <span>Target</span>
+                    <b>161</b>
+                </div>
+            </div>
+        </header>
+
+        <!-- Pitch View -->
+        <div class="pitch-view">
+            <div class="pitch-strip">
+                <div class="crease top"></div>
+                <div class="crease bottom"></div>
+            </div>
+            <div class="ball"></div>
+        </div>
+
+        <!-- Commentary -->
+        <div class="commentary-box">
+            <div class="comm-text active" id="comm-1">Bowling: Bumrah. 13 needed off 6.</div>
+            <div class="comm-text" id="comm-2">5 balls left. Pressure mounting!</div>
+            <div class="comm-text" id="comm-3">Halfway there. Need 2 per ball.</div>
+            <div class="comm-text" id="comm-4">Crucial over. Don't lose a wicket.</div>
+            <div class="comm-text" id="comm-5">Last 2 balls! Can they do it?</div>
+            <div class="comm-text" id="comm-6">ONE BALL TO GO! HERO OR ZERO?</div>
+            <div class="comm-text" id="comm-end">FULL TIME RESULT</div>
+        </div>
+
+        <!-- Controls Area -->
+        <div class="controls-area">
+            
+            <!-- Ball 1 Controls -->
+            <div class="controls-b1">
+                <label for="b1-six" class="shot-label">💥 Massive Lofted Shot</label>
+                <label for="b1-four" class="shot-label">🏏 Clean Cover Drive</label>
+                <label for="b1-out" class="shot-label">🛡️ Defensive Block</label>
+                <label for="b1-dot" class="shot-label">👋 Leave the Ball</label>
+            </div>
+
+            <!-- Ball 2 Controls -->
+            <div class="controls-b2" style="display:none;">
+                <label for="b2-six" class="shot-label">💥 Helicopter Shot</label>
+                <label for="b2-four" class="shot-label">🏏 Cut Shot to Boundary</label>
+                <label for="b2-out" class="shot-label">🛡️ Push to Mid-off</label>
+                <label for="b2-dot" class="shot-label">👋 Defend to Point</label>
+            </div>
+
+            <!-- Ball 3 Controls -->
+            <div class="controls-b3" style="display:none;">
+                <label for="b3-six" class="shot-label">💥 Pull Shot over Midwicket</label>
+                <label for="b3-four" class="shot-label">🏏 Drive through Covers</label>
+                <label for="b3-out" class="shot-label">🛡️ Block and Run Single</label>
+                <label for="b3-dot" class="shot-label">👋 Leave Outside Off</label>
+            </div>
+
+            <!-- Ball 4 Controls -->
+            <div class="controls-b4" style="display:none;">
+                <label for="b4-six" class="shot-label">💥 Scoop over Keeper</label>
+                <label for="b4-four" class="shot-label">🏏 Flick to Fine Leg</label>
+                <label for="b4-out" class="shot-label">🛡️ Solid Defense</label>
+                <label for="b4-dot" class="shot-label">👋 Watch the Ball</label>
+            </div>
+
+            <!-- Ball 5 Controls -->
+            <div class="controls-b5" style="display:none;">
+                <label for="b5-six" class="shot-label">💥 Big Hit over Long-On</label>
+                <label for="b5-four" class="shot-label">🏏 Smash through Mid-off</label>
+                <label for="b5-out" class="shot-label">🛡️ Block it out</label>
+                <label for="b5-dot" class="shot-label">👋 Leave it alone</label>
+            </div>
+
+            <!-- Ball 6 Controls -->
+            <div class="controls-b6" style="display:none;">
+                <label for="b6-six" class="shot-label">💥 GO FOR THE SIX!</label>
+                <label for="b6-four" class="shot-label">🏏 Find the Gap (4)</label>
+                <label for="b6-out" class="shot-label">🛡️ Defend (Take Tie)</label>
+                <label for="b6-dot" class="shot-label">👋 Leave it (Risk Loss)</label>
+            </div>
+
+        </div>
+
+        <!-- Outcome Overlays (Shared for all balls) -->
+        
+        <!-- SIX Outcome -->
+        <div class="outcome-overlay outcome-six">
+            <div class="outcome-text res-six">SIX!</div>
+            <div class="outcome-sub">What a hit! Crowd goes wild!</div>
+            <label for="cont-b1" class="continue-btn">Next Ball</label>
+            <label for="cont-b2" class="continue-btn">Next Ball</label>
+            <label for="cont-b3" class="continue-btn">Next Ball</label>
+            <label for="cont-b4" class="continue-btn">Next Ball</label>
+            <label for="cont-b5" class="continue-btn">Next Ball</label>
+            <label for="cont-b6" class="continue-btn">See Result</label>
+        </div>
+
+        <!-- FOUR Outcome -->
+        <div class="outcome-overlay outcome-four">
+            <div class="outcome-text res-four">FOUR!</div>
+            <div class="outcome-sub">Beautiful timing!</div>
+            <label for="cont-b1" class="continue-btn">Next Ball</label>
+            <label for="cont-b2" class="continue-btn">Next Ball</label>
+            <label for="cont-b3" class="continue-btn">Next Ball</label>
+            <label for="cont-b4" class="continue-btn">Next Ball</label>
+            <label for="cont-b5" class="continue-btn">Next Ball</label>
+            <label for="cont-b6" class="continue-btn">See Result</label>
+        </div>
+
+        <!-- OUT Outcome -->
+        <div class="outcome-overlay outcome-out">
+            <div class="outcome-text res-out">OUT!</div>
+            <div class="outcome-sub">Caught at Deep Midwicket!</div>
+            <label for="cont-b1" class="continue-btn">Next Ball</label>
+            <label for="cont-b2" class="continue-btn">Next Ball</label>
+            <label for="cont-b3" class="continue-btn">Next Ball</label>
+            <label for="cont-b4" class="continue-btn">Next Ball</label>
+            <label for="cont-b5" class="continue-btn">Next Ball</label>
+            <label for="cont-b6" class="continue-btn">See Result</label>
+        </div>
+
+        <!-- DOT Outcome -->
+        <div class="outcome-overlay outcome-dot">
+            <div class="outcome-text res-dot">DOT BALL</div>
+            <div class="outcome-sub">Good bowling, no run.</div>
+            <label for="cont-b1" class="continue-btn">Next Ball</label>
+            <label for="cont-b2" class="continue-btn">Next Ball</label>
+            <label for="cont-b3" class="continue-btn">Next Ball</label>
+            <label for="cont-b4" class="continue-btn">Next Ball</label>
+            <label for="cont-b5" class="continue-btn">Next Ball</label>
+            <label for="cont-b6" class="continue-btn">See Result</label>
+        </div>
+
+        <!-- Final Screen -->
+        <div class="final-screen outcome-overlay" style="background: rgba(0,0,0,0.95);">
+            <div class="outcome-text res-win" id="final-result">INDIA WINS!</div>
+            <div class="outcome-sub" id="final-sub">Thriller at the stadium!</div>
+            <br>
+            <label for="restart-game" class="continue-btn" style="background: var(--text-gold);">Play Again</label>
+        </div>
+
+    </div>
+
+    <script>
+        // Minimal JS only for Commentary Rotation and Final Score Calculation
+        // Pure CSS handles the game flow, JS just enhances the text
+        
+        const commTexts = document.querySelectorAll('.comm-text');
+        const continueBtns = document.querySelectorAll('.continue-btn');
+        
+        // Commentary Logic
+        function updateCommentary(index) {
+            commTexts.forEach(t => t.classList.remove('active'));
+            if(commTexts[index]) commTexts[index].classList.add('active');
+        }
+
+        // Attach listeners to the hidden 'continue' radios to update commentary
+        document.getElementById('cont-b1').addEventListener('change', () => updateCommentary(1));
+        document.getElementById('cont-b2').addEventListener('change', () => updateCommentary(2));
+        document.getElementById('cont-b3').addEventListener('change', () => updateCommentary(3));
+        document.getElementById('cont-b4').addEventListener('change', () => updateCommentary(4));
+        document.getElementById('cont-b5').addEventListener('change', () => updateCommentary(5));
+        document.getElementById('cont-b6').addEventListener('change', () => {
+            updateCommentary(6);
+            calculateResult();
+        });
+        document.getElementById('restart-game').addEventListener('change', () => {
+            updateCommentary(0);
+            document.getElementById('final-result').textContent = "INDIA WINS!";
+            document.getElementById('final-result').className = "outcome-text res-win";
+        });
+
+        // Simple deterministic result logic based on last ball choice for demo
+        // In a real app, you'd track score. Here we simulate drama.
+        function calculateResult() {
+            const resText = document.getElementById('final-result');
+            const resSub = document.getElementById('final-sub');
+            
+            // Randomize result slightly for fun based on time
+            const chance = Math.random();
+            if(chance > 0.6) {
+                resText.textContent = "INDIA WINS!";
+                resText.className = "outcome-text res-win";
+                resSub.textContent = "What a finish! Unbelievable scenes!";
+            } else if (chance > 0.3) {
+                resText.textContent = "MATCH TIED";
+                resText.className = "outcome-text res-four";
+                resSub.textContent = "Heartbreak! Goes to Super Over.";
+            } else {
+                resText.textContent = "INDIA LOSES";
+                resText.className = "outcome-text res-lose";
+                resSub.textContent = "So close, yet so far.";
+            }
+        }
+    </script>
+</body>
+</html>
